@@ -75,6 +75,14 @@ export function setToken(token: string | null) {
   storageSet("iges.token", token);
   window.dispatchEvent(new Event("iges:auth"));
 }
+export function syncSessionFromStorage() {
+  try {
+    const stored = sessionStorage.getItem("iges.token");
+    if (stored === (session?.token ?? null)) return;
+    const candidate = stored ? parseSession(stored) : null;
+    setToken(candidate && (candidate.renewal || candidate.expires > Date.now()) ? stored : null);
+  } catch { setToken(null); }
+}
 const sessionHeaders = { "X-IGES-Session": "1" };
 const sessionPath = (id: string) => "/auth/session/" + encodeURIComponent(id);
 
@@ -153,6 +161,7 @@ export class ApiError extends Error {
     public errors: Record<string, string[]> = {},
     public traceId?: string,
     public retryAfter?: string,
+    public code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -260,6 +269,7 @@ async function send<T>(path: string, options: RequestInit, token?: string): Prom
         data?.errors || {},
         data?.traceId,
         response.headers.get("Retry-After") || data?.retryAfter?.toString(),
+        data?.code,
       );
     }
     return data as T;
@@ -342,30 +352,85 @@ export const api = {
     ),
   accountBookings: () => allPages<Booking>("/account/bookings", {}, true),
   account: () => request<GuestAccount>("/account", {}, true),
+  accountSecurity: () => request<{ hasPassword: boolean; googleLinked: boolean }>("/account/security", {}, true),
+  providers: () => request<{ google: { enabled: boolean; clientId: string | null } }>("/auth/providers"),
+  googleChallenge: (purpose: "signin" | "signup") =>
+    request<{ attemptId: string; nonce: string }>("/auth/google/challenge", {
+      method: "POST", headers: { "X-IGES-Google": "1" }, body: JSON.stringify({ purpose }),
+    }),
+  googleLinkChallenge: (currentPassword: string) =>
+    request<{ attemptId: string; nonce: string }>("/account/google/challenge", {
+      method: "POST", headers: { "X-IGES-Google": "1" }, body: JSON.stringify({ currentPassword }),
+    }, true),
+  googlePasswordChallenge: () => request<{ attemptId: string; nonce: string }>("/account/password/setup-challenge", {
+    method: "POST", headers: { "X-IGES-Google": "1" },
+  }, true),
+  googleSignIn: async (attemptId: string, credential: string, isCurrent: () => boolean = () => true) => {
+    const expectedSession = session;
+    const result = await request<string | { verificationRequired: boolean }>("/auth/google/sign-in", {
+      method: "POST", headers: { "X-IGES-Google": "1" }, body: JSON.stringify({ attemptId, credential }),
+    });
+    if (!isCurrent() || !sameSession(expectedSession, session))
+      throw new ApiError(409, "Your sign-in session changed. Start Google sign-in again to continue.");
+    if (typeof result === "string") { setToken(result); return { verificationRequired: false }; }
+    return result;
+  },
+  googleLink: (attemptId: string, credential: string) => request<void>("/account/google/link", {
+    method: "POST", headers: { "X-IGES-Google": "1" }, body: JSON.stringify({ attemptId, credential }),
+  }, true),
+  googleSetPassword: (attemptId: string, credential: string, newPassword: string, confirmNewPassword: string) =>
+    request<void>("/account/password/setup", {
+      method: "POST", headers: { "X-IGES-Google": "1" }, body: JSON.stringify({ attemptId, credential, newPassword, confirmNewPassword }),
+    }, true),
   updateAccount: (names: Pick<GuestAccount, "firstName" | "lastName">) =>
     request<void>(
       "/account",
       { method: "PUT", body: JSON.stringify(names) },
       true,
     ),
-  changePassword: (currentPassword: string, newPassword: string) =>
+  changePassword: (currentPassword: string, newPassword: string, confirmNewPassword: string) =>
     request<void>(
       "/account/password",
       {
         method: "POST",
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify({ currentPassword, newPassword, confirmNewPassword }),
       },
       true,
     ),
   forgotPassword: (email: string) =>
-    request<void>("/auth/forgot-password", {
+    request<{ challengeId: string; resendAfterSeconds: number; expiresInSeconds: number }>("/auth/forgot-password", {
       method: "POST",
       body: JSON.stringify({ email }),
     }),
-  resetPassword: (email: string, token: string, newPassword: string) =>
+  requestAccountRecovery: async () => {
+    try {
+      return await request<{ challengeId: string; resendAfterSeconds: number; expiresInSeconds: number }>("/account/password/recovery/request", { method: "POST" }, true);
+    } catch (error) {
+      if (error instanceof ApiError && [404, 405].includes(error.status))
+        throw new ApiError(error.status, import.meta.env.DEV
+          ? "The running local API does not include account-settings recovery. Restart the updated backend, refresh this page and try again."
+          : "Account recovery is unavailable in this version of the service. Please try again later.");
+      throw error;
+    }
+  },
+  verifyAccountRecovery: (challengeId: string, code: string) => request<{ recoveryToken: string; expiresInSeconds: number }>("/account/password/recovery/verify", {
+    method: "POST", body: JSON.stringify({ challengeId, code }),
+  }, true),
+  resetAccountPassword: (recoveryToken: string, newPassword: string, confirmNewPassword: string) => request<void>("/account/password/recovery/reset", {
+    method: "POST", body: JSON.stringify({ recoveryToken, newPassword, confirmNewPassword }),
+  }, true),
+  resendVerification: (email: string) =>
+    request<void>("/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) }),
+  confirmEmail: (userId: string, token: string) =>
+    request<void>("/auth/confirm-email", { method: "POST", body: JSON.stringify({ userId, token }) }),
+  verifyRecoveryCode: (challengeId: string, code: string) =>
+    request<{ recoveryToken: string; expiresInSeconds: number }>("/auth/verify-recovery-code", {
+      method: "POST", body: JSON.stringify({ challengeId, code }),
+    }),
+  resetPassword: (recoveryToken: string, newPassword: string, confirmNewPassword: string) =>
     request<void>("/auth/reset-password", {
       method: "POST",
-      body: JSON.stringify({ email, token, newPassword }),
+      body: JSON.stringify({ recoveryToken, newPassword, confirmNewPassword }),
     }),
   login: async (email: string, password: string) => {
     const token = await request<string>("/auth/login", {
@@ -380,7 +445,7 @@ export const api = {
     email: string;
     password: string;
   }) =>
-    request("/auth/register", { method: "POST", body: JSON.stringify(value) }),
+    request<{ verificationRequired?: boolean }>("/auth/register", { method: "POST", body: JSON.stringify(value) }),
   create: (input: BookingInput) =>
     request<Booking>(
       `/branches/${input.hotelId}/bookings`,

@@ -1,4 +1,15 @@
 import type { Page } from "@playwright/test";
+
+export async function replaceBrowserSession(page: Page, jwt: string) {
+  await page.evaluate(async value => {
+    // Reuse the module loaded by this page, including Vite's HMR query string.
+    // Importing a bare URL can create a second independent API/session singleton.
+    const moduleUrl = performance.getEntriesByType("resource").find(entry => new URL(entry.name).pathname === "/src/api.ts")?.name;
+    if (!moduleUrl) throw new Error("The application's API module has not loaded.");
+    const api = await import(moduleUrl);
+    api.setToken(value);
+  }, jwt);
+}
 export const branch = {
   id: 1,
   name: "Warri branch",
@@ -147,6 +158,8 @@ export async function mockApi(page: Page) {
     } else if (/\/rooms\/\d+$/.test(path))
       body = inventory.find((r) => r.id === Number(path.split("/").at(-1)));
     else if (path.endsWith("/bookings")) body = pageOf([]);
+    else if (path === "/api/v1/auth/providers") body = { google: { enabled: false, clientId: null } };
+    else if (path === "/api/v1/account/security") body = { hasPassword: true, googleLinked: false };
     else if (path === "/api/v1/auth/login") body = token();
     else if (path === "/api/v1/auth/register")
       body = { id: "owner", email: "test@example.test", role: "User" };

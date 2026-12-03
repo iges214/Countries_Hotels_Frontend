@@ -3346,3 +3346,13 @@ select:focus-visible {
     content: none;
   }
 }
+
+/* Authentication controls reuse the existing hotel forms and palette. */
+.google-auth { margin: 1.25rem 0; max-width: 100%; min-width: 0; }
+.google-auth > div { max-width: 100%; }
+.account-security-panel { margin-bottom: 2rem; padding: 1.25rem; border: 1px solid #e5e1d8; border-radius: 8px; min-width: 0; }
+.account-security-panel form { max-width: 100%; }
+.recovery-flow form { max-width: 440px; }
+.recovery-flow input { min-width: 0; max-width: 100%; }
+#recovery-code { letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) { .account-security-panel { padding: .85rem; } .recovery-flow .button { max-width: 100%; white-space: normal; } }

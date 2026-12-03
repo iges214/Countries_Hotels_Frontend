@@ -31,12 +31,9 @@ test("the guest profile menu confirms sign-out and Cancel keeps the session", as
   await profile.click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await confirmation.getByRole("button", { name: "Yes, sign out" }).click();
+  await expect(page).toHaveURL(/\/$/);
   await expect(profile).toHaveCount(0);
-  await expect(
-    page.getByText(
-      "Sign in to view your profile and manage your reservations.",
-    ),
-  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true }).first()).toBeVisible();
 });
 
 test("guest bookings separate history from current stays and lock checked-in reservations", async ({
@@ -159,7 +156,7 @@ test("a guest can update personal details and change their password", async ({
   await page
     .getByLabel("Confirm new password", { exact: true })
     .fill("DifferentPassword1!");
-  await page.getByRole("button", { name: "Update password" }).click();
+  await page.locator("form.profile-form").getByRole("button", { name: "Change password", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Your new passwords do not match.",
   );
@@ -169,10 +166,11 @@ test("a guest can update personal details and change their password", async ({
   const request = page.waitForRequest(
     (r) => r.url().endsWith("/account/password") && r.method() === "POST",
   );
-  await page.getByRole("button", { name: "Update password" }).click();
+  await page.locator("form.profile-form").getByRole("button", { name: "Change password", exact: true }).click();
   expect((await request).postDataJSON()).toEqual({
     currentPassword: "OldPassword1!",
     newPassword: "NewPassword1!",
+    confirmNewPassword: "NewPassword1!",
   });
   await expect(page).toHaveURL(/\/login\?returnTo=%2Fprofile$/);
   await expect(page.getByRole("status").filter({ hasText: "Password updated." })).toContainText(

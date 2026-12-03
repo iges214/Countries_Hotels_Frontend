@@ -1,3 +1,4 @@
+import { GoogleSignInButton } from "../GoogleSignInButton";
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
@@ -105,6 +106,21 @@ export function Auth({ register = false }: { register?: boolean }) {
       )}
     </label>
   );
+  async function finishSignIn() {
+        if (requestedReturnTo !== returnTo) {
+          const session = getSession();
+          try {
+            await adminApi.me();
+            if (sameSession(getSession(), session)) go("/admin", true);
+            return;
+          } catch (e) {
+            if (!(e instanceof ApiError) || e.status !== 403) throw e;
+            if (!sameSession(getSession(), session)) return;
+          }
+        }
+        notify("Welcome back. Your selected stay is ready to review.");
+        go(returnTo, true);
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
@@ -131,13 +147,17 @@ export function Auth({ register = false }: { register?: boolean }) {
     setBusy(true);
     try {
       if (register) {
-        await api.register({
+        const result = await api.register({
           firstName: values.firstName.trim(),
           lastName: values.lastName.trim(),
           email: values.email.trim(),
           password: values.password,
         });
         setValues((v) => ({ ...v, password: "", confirmation: "" }));
+        if (result?.verificationRequired) {
+          go("/check-email?returnTo=" + encodeURIComponent(returnTo), true);
+          return;
+        }
         notify(
           "Your account has been created. Sign in to continue with your selected stay.",
         );
@@ -145,19 +165,7 @@ export function Auth({ register = false }: { register?: boolean }) {
       } else {
         await api.login(values.email.trim(), values.password);
         setValues((v) => ({ ...v, password: "" }));
-        if (requestedReturnTo !== returnTo) {
-          const session = getSession();
-          try {
-            await adminApi.me();
-            if (sameSession(getSession(), session)) go("/admin", true);
-            return;
-          } catch (e) {
-            if (!(e instanceof ApiError) || e.status !== 403) throw e;
-            if (!sameSession(getSession(), session)) return;
-          }
-        }
-        notify("Welcome back. Your selected stay is ready to review.");
-        go(returnTo, true);
+        await finishSignIn();
       }
     } catch (e) {
       setError(e);
@@ -210,6 +218,9 @@ export function Auth({ register = false }: { register?: boolean }) {
                 ? "Create your account and take the next step towards your stay."
                 : "Sign in to continue your stay or manage your reservations."}
             </p>
+            {!register && !auth && loc.state?.passwordAdded === true && (
+              <p className="info-note" role="status">Password added successfully. You have been signed out to protect your account. Sign in with your new password or Google to continue.</p>
+            )}
             {auth && (
               <p className="info-note">
                 You’re already signed in.{" "}
@@ -223,6 +234,9 @@ export function Auth({ register = false }: { register?: boolean }) {
               </p>
             )}
             <ErrorBox error={error} />
+            {error instanceof ApiError && error.code === "email_confirmation_required" && (
+              <p className="info-note"><Link to={"/resend-verification?returnTo=" + encodeURIComponent(returnTo)}>Request a fresh verification email</Link></p>
+            )}
             {Object.keys(errors).length > 0 && (
               <div role="alert" className="field-summary">
                 Please correct the highlighted fields below.
@@ -278,6 +292,11 @@ export function Auth({ register = false }: { register?: boolean }) {
                 <ArrowRight size={17} />
               </button>
             </form>
+            <GoogleSignInButton purpose={register ? "signup" : "signin"} onSuccess={async result => {
+              setValues(value => ({ ...value, password: "", confirmation: "" }));
+              if (result.verificationRequired) go("/check-email?returnTo=" + encodeURIComponent(returnTo), true);
+              else await finishSignIn();
+            }} />
             <div className="auth-switch">
               {register
                 ? "Already booked with us?"

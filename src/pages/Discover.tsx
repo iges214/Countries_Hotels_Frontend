@@ -841,14 +841,14 @@ export function CapabilityPage({ recovery = false }: { recovery?: boolean }) {
         <div>
           <h3>{recovery ? "Finish your password reset." : "Email verification is not available yet."}</h3>
           <p>
-            {recovery ? "Use the reset link in your email to choose a new password. A success confirmation appears only after the service accepts your new password." : <>Email verification is not supported by the current hotel service.
+            {recovery ? "Request an email verification code to recover your account. A success confirmation appears only after the service accepts your new password." : <>Email verification is not supported by the current hotel service.
             No verification email has been sent. Password recovery is available
             through the reset-password form.</>}
           </p>
         </div>
       </div>
       <p>
-        If you have forgotten your password, request a reset link. Contact
+        If you have forgotten your password, request a recovery code. Contact
         management using a verified channel for other account assistance.
       </p>
       <div className="button-row">

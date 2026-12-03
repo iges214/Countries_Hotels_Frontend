@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { useBlocker, type BlockerFunction } from "react-router-dom";
+import { getSession } from "../api";
 
 type Guard = {
   setDirty: (id: string, dirty: boolean) => void;
@@ -50,7 +51,7 @@ export function AdminNavigationGuard({ children }: { children: ReactNode }) {
   const blocker = useBlocker(
     useCallback<BlockerFunction>(
       ({ currentLocation, nextLocation }) =>
-        hasChanges() &&
+        Boolean(getSession()) && hasChanges() &&
         (currentLocation.pathname !== nextLocation.pathname ||
           currentLocation.search !== nextLocation.search),
       [hasChanges],

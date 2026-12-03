@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { api, DEMO, getSession, recordSessionActivity, renewSession, sameSession, setToken, request } from "./api";
+import { api, DEMO, getSession, recordSessionActivity, renewSession, sameSession, setToken, request, syncSessionFromStorage } from "./api";
 import type { WebsiteSettings } from "./admin/api";
 import { initialStay, storageSet } from "./stay";
 import type { AuthSession, Branch, Profile, Stay } from "./types";
@@ -106,11 +106,14 @@ export function HotelProvider({ children }: { children: ReactNode }) {
       setAuth(next);
     };
     const onExpired = () => setExpired(true);
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) syncSessionFromStorage(); };
     window.addEventListener("iges:auth", onAuth);
     window.addEventListener("iges:expired", onExpired);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       window.removeEventListener("iges:auth", onAuth);
       window.removeEventListener("iges:expired", onExpired);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, []);
   useEffect(() => {

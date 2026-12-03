@@ -72,6 +72,7 @@ function AdminLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const navigate = useNavigate();
+  const location = useLocation();
   const action = useAction();
   return (
     <div className="ad-login">
@@ -91,6 +92,9 @@ function AdminLogin() {
           <span className="ad-eyebrow">ADMINISTRATION</span>
           <h1>Welcome back.</h1>
           <p>Sign in to manage your hotel.</p>
+          {!auth && location.state?.passwordAdded === true && (
+            <p className="ad-note" role="status">Password added successfully. You have been signed out to protect your account. Sign in again to continue.</p>
+          )}
           {auth && (
             <p>
               You are signed in.{" "}

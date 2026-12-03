@@ -1,5 +1,5 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
-import { Route, Routes, useLocation } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { X, WifiOff } from "lucide-react";
 import { ErrorBox, Header, Footer, Link, Modal } from "./components";
 import { endSession } from "./api";
@@ -17,6 +17,7 @@ import {
 } from "./pages/Discover";
 import { Auth } from "./pages/Auth";
 import { PasswordRecovery } from "./pages/PasswordRecovery";
+import { EmailVerification } from "./pages/EmailVerification";
 import { BookingPage } from "./pages/Booking";
 import { MyBookings, BookingDetails, BookingEdit } from "./pages/MyBookings";
 import { AdminApp } from "./admin/AdminApp";
@@ -45,7 +46,12 @@ function Metadata() {
       "/login": "Welcome back",
       "/register": "Create your guest account",
       "/forgot-password": "Reset your password",
+      "/account/password-recovery": "Recover your account password",
       "/reset-password": "Choose a new password",
+      "/check-email": "Check your inbox",
+      "/verify-email": "Verify your email",
+      "/verification-expired": "Request a fresh verification link",
+      "/resend-verification": "Resend verification email",
       "/my-bookings": "My bookings",
       "/profile": "My profile",
       "/privacy": "Privacy information",
@@ -75,7 +81,7 @@ function Metadata() {
       document.head.appendChild(robots);
     }
     robots.content =
-      /^\/(admin|booking|my-bookings|profile|login|register|forgot-password|reset-password|verify-email|resend-verification|403|500|503|offline)/.test(
+      /^\/(admin|booking|my-bookings|profile|login|register|forgot-password|account\/password-recovery|reset-password|check-email|verify-email|verification-expired|resend-verification|403|500|503|offline)/.test(
         pathname,
       )
         ? "noindex, nofollow"
@@ -91,6 +97,7 @@ function SignOutConfirmation() {
 
 function SignOutDialog() {
   const { auth, cancelSignOut, logout } = useHotel();
+  const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const close = () => {
@@ -109,7 +116,12 @@ function SignOutDialog() {
           setBusy(true);
           setError(undefined);
           try {
-            await endSession(auth, logout);
+            await endSession(auth, () => {
+              logout();
+              // Commit the destination with the auth update before an admin
+              // guard can schedule its own redirect to the login page.
+              navigate("/", { replace: true, flushSync: true });
+            });
           } catch (error) {
             setError(error);
           } finally {
@@ -174,7 +186,7 @@ export default function App() {
       <main id="main" tabIndex={-1}>
         <PageBoundary
           key={
-            ["/login", "/forgot-password", "/reset-password"].includes(loc.pathname)
+            ["/login", "/forgot-password", "/reset-password", "/account/password-recovery"].includes(loc.pathname)
               ? loc.pathname
               : loc.pathname + (auth?.id || "guest")
           }
@@ -207,15 +219,17 @@ export default function App() {
               path="/my-bookings/:branchId/:bookingId/edit"
               element={<BookingEdit />}
             />
-            <Route path="/forgot-password" element={<PasswordRecovery />} />
+            <Route path="/forgot-password" element={<PasswordRecovery key={loc.key} />} />
+            <Route path="/account/password-recovery" element={<PasswordRecovery key={loc.key} account />} />
             <Route path="/reset-password" element={<PasswordRecovery key={loc.search} reset />} />
             <Route path="/reset-success" element={<CapabilityPage recovery />} />
             {[
+              "/check-email",
               "/verify-email",
               "/verification-expired",
               "/resend-verification",
             ].map((p) => (
-              <Route key={p} path={p} element={<CapabilityPage />} />
+              <Route key={p} path={p} element={<EmailVerification key={loc.pathname + loc.hash} />} />
             ))}
             <Route path="/403" element={<StatusPage code={403} />} />
             <Route path="/500" element={<StatusPage code={500} />} />

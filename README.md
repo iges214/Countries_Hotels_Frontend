@@ -44,7 +44,7 @@ Published branch contact details, hero image and policies now come from the back
 
 ## Pages and integrations
 
-Home; Rooms; reusable category details with bedroom/bathroom gallery and physical room inspection; multi-room availability, account entry and final review; Register; Login; Kitchen; server-backed booking result with printing/Save PDF; My Bookings; owner booking details/edit/cancel; password recovery and reset; management contact; policies; 404/403/500/503/maintenance/offline; email-verification support information.
+Home; Rooms; reusable category details with bedroom/bathroom gallery and physical room inspection; multi-room availability, account entry and final review; Register; Login; Kitchen; server-backed booking result with printing/Save PDF; My Bookings; owner booking details/edit/cancel; password recovery and reset; management contact; policies; 404/403/500/503/maintenance/offline; email verification, check-inbox and resend forms.
 
 | Feature                    | Current backend contract                                               |
 | -------------------------- | ---------------------------------------------------------------------- |
@@ -98,7 +98,9 @@ Deploy only `dist/`, with same-origin reverse proxy routes for `/api/` and `/upl
 
 Supply the real branch inventory, prices, bedroom/bathroom photographs, menus and verified contact details through the appropriate backend administration/configuration. Provide approved privacy, cancellation, no-show, refund and check-in/out policies. Confirm actual breakfast inclusions; the current room DTO has none. No binding policy or free-breakfast claim is invented.
 
-Password recovery uses `POST /api/v1/auth/forgot-password` and `POST /api/v1/auth/reset-password`. Configure `PasswordReset:FrontendUrl` and `HotelMail` on the backend for real delivery. Requests give the same public confirmation for existing and unknown accounts, and for unavailable delivery. A successful reset invalidates the account's previous access and refresh sessions. Expired, invalid and reused links can be replaced through the recovery form. Email verification/resend remains unavailable; no mandatory verification is imposed.
+Password recovery uses `POST /api/v1/auth/forgot-password` and `POST /api/v1/auth/reset-password`. Configure `PasswordReset:FrontendUrl` and `HotelMail` on the backend for real delivery. Requests give the same public confirmation for existing and unknown accounts, and for unavailable delivery. A successful reset invalidates the account's previous access and refresh sessions. Expired, invalid and reused links can be replaced through the recovery form.
+
+Email verification reuses `/verify-email`, `/verification-expired`, and `/resend-verification`, with `/check-email` after registration when required. A fragment link displays an explicit confirmation form; only its POST confirms the account. Existing accounts are confirmed at the backend's one-time activation, and new accounts thereafter must verify before login. See [the complete backend setup and activation guide](../NoName_Hotel.sol/docs/EMAIL-VERIFICATION.md). No secret belongs in frontend settings. For the fake-mail real-controller browser test, start ApiHarness with `IGES_EMAIL_VERIFICATION_TESTS=1`, then run `tests/e2e/verification-backend.spec.ts` with that variable in the test terminal too.
 
 Admin prices and totals preserve fractional amounts. Admin drafts are guarded across internal links, branch changes, browser Back and reloads. Cancelling a discard confirmation retains the draft; a successful save clears the corresponding guard. Failed saves retain it.
 

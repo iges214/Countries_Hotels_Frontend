@@ -272,4 +272,27 @@ describe("typed API boundaries", () => {
     setToken(null);
     expect(sessionStorage.getItem("iges.token")).toBeNull();
   });
+  it("ignores a late Google result when another account has signed in", async () => {
+    let release!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { release = resolve; })));
+    const { api, getSession, setToken } = await import("../src/api");
+    const jwt = (id: string) => "x." + btoa(JSON.stringify({ sub: id, exp: Math.floor(Date.now() / 1000) + 60 })) + ".x";
+    const result = api.googleSignIn("attempt", "google-credential");
+    setToken(jwt("newer-account"));
+    release(new Response(JSON.stringify(jwt("google-account"))));
+    await expect(result).rejects.toMatchObject({ status: 409 });
+    expect(getSession()?.id).toBe("newer-account");
+  });
+  it("ignores a late Google result after its view has been abandoned", async () => {
+    let release!: (response: Response) => void;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { release = resolve; })));
+    const { api, getSession } = await import("../src/api");
+    let active = true;
+    const result = api.googleSignIn("attempt", "google-credential", () => active);
+    active = false;
+    const jwt = "x." + btoa(JSON.stringify({ sub: "google-account", exp: Math.floor(Date.now() / 1000) + 60 })) + ".x";
+    release(new Response(JSON.stringify(jwt)));
+    await expect(result).rejects.toMatchObject({ status: 409 });
+    expect(getSession()).toBeNull();
+  });
 });

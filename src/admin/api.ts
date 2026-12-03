@@ -235,8 +235,8 @@ export const adminApi = {
     send(base(b) + "/admin/administrators/" + id, "DELETE"),
   saveAccount: (firstName: string, lastName: string) =>
     send<void>("/admin/account", "PUT", { firstName, lastName }),
-  password: (currentPassword: string, newPassword: string) =>
-    send<void>("/admin/password", "POST", { currentPassword, newPassword }),
+  password: (currentPassword: string, newPassword: string, confirmNewPassword: string) =>
+    send<void>("/admin/password", "POST", { currentPassword, newPassword, confirmNewPassword }),
   messages: (b: number) =>
     allPages<HotelMessage>(base(b) + "/admin/messages", {}, true),
   messageState: (b: number, id: number, isRead: boolean, isArchived: boolean) =>

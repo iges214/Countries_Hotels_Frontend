@@ -13,6 +13,7 @@ import { useData } from "../hooks";
 import { passwordErrors, today } from "../stay";
 import type { Booking } from "../types";
 import { BookingCards, RequireAccount } from "./MyBookings";
+import { GoogleAccountSecurity } from "../GoogleAccountSecurity";
 
 const sections = ["Bookings", "Personal details", "Change password"] as const;
 
@@ -175,7 +176,13 @@ function ChangePassword() {
   const [error, setError] = useState<unknown>();
   const [saving, setSaving] = useState(false);
   const requestPending = useRef(false);
+  const security = useData(api.accountSecurity, []);
   return (
+    <>
+    {security.loading && <Loading cards={1} />}
+    <ErrorBox error={security.error} retry={security.retry} />
+    {security.data && <GoogleAccountSecurity security={security.data} onChange={security.retry} loginPath="/login?returnTo=%2Fprofile" />}
+    {security.data?.hasPassword &&
     <form
       className="profile-form"
       onSubmit={async (event) => {
@@ -196,7 +203,7 @@ function ChangePassword() {
         setSaving(true);
         setError(undefined);
         try {
-          await api.changePassword(current, next);
+          await api.changePassword(current, next, String(fields.get("confirmation")));
           if (sameSession(getSession(), session)) {
             logout();
             notify("Password updated. Sign in again with your new password.");
@@ -246,8 +253,11 @@ function ChangePassword() {
         />
       </label>
       <button className="button gold" disabled={saving}>
-        {saving ? "Updating…" : "Update password"}
+        {saving ? "Updating…" : "Change password"}
       </button>
+      <p><Link to="/account/password-recovery">Forgot password?</Link></p>
     </form>
+    }
+    </>
   );
 }

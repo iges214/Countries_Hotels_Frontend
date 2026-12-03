@@ -115,7 +115,9 @@ async function adminFixture(
     if (method !== "GET") mutations.push({ path, method, body: value });
     let body: unknown;
     let status = 200;
-    if (path === "/auth/login") body = token("admin");
+    if (path === "/auth/providers") body = { google: { enabled: false, clientId: null } };
+    else if (path === "/account/security") body = { hasPassword: true, googleLinked: false };
+    else if (path === "/auth/login") body = token("admin");
     else if (path === "/admin/me") {
       if (options.denied) {
         status = 403;
@@ -377,8 +379,30 @@ test("admin sign-out can be cancelled and requires confirmation from the account
     .getByRole("button", { name: "Sign out", exact: true })
     .click();
   await dialog.getByRole("button", { name: "Yes, sign out" }).click();
-  await expect(page).toHaveURL(/\/admin\/login$/);
+  await expect(page).toHaveURL(/\/$/);
   await expect(nav).toHaveCount(0);
+});
+
+for (const system of [true, false]) test(`explicit ${system ? "system" : "branch"} admin logout returns home and history does not restore administration`, async ({ page }) => {
+  await adminFixture(page, { system }); await page.goto("/admin");
+  const nav = page.getByRole("navigation", { name: "Administration" });
+  await nav.getByRole("link", { name: "Rooms & pricing", exact: true }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("dialog", { name: "Sign out?" }).getByRole("button", { name: "Yes, sign out" }).click();
+  await expect(page).toHaveURL(/\/$/); expect(await page.evaluate(() => sessionStorage.getItem("iges.token"))).toBeNull();
+  await page.goBack(); await expect(page).toHaveURL(/\/admin\/login$/);
+  await expect(nav).toHaveCount(0);
+});
+
+test("confirmed admin logout discards its unsaved local form and still returns home", async ({ page }) => {
+  await adminFixture(page); await page.goto("/admin/account");
+  await page.getByLabel("First name", { exact: true }).fill("Unsaved local name");
+  let discardDialogs = 0;
+  page.on("dialog", dialog => { discardDialogs++; void dialog.dismiss(); });
+  await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
+  await page.getByRole("dialog", { name: "Sign out?" }).getByRole("button", { name: "Yes, sign out" }).click();
+  await expect(page).toHaveURL(/\/$/); expect(discardDialogs).toBe(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("iges.token"))).toBeNull();
 });
 
 test("booking confirmation, recorded check-in, guest list and checkout work together", async ({

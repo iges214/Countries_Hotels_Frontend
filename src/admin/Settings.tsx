@@ -11,7 +11,8 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { ApiError, getSession, sameSession } from "../api";
+import { api, ApiError, getSession, sameSession } from "../api";
+import { GoogleAccountSecurity } from "../GoogleAccountSecurity";
 import { ErrorBox, Loading, Modal, Photo } from "../components";
 import { useHotel } from "../context";
 import { useData } from "../hooks";
@@ -918,6 +919,7 @@ export function Account() {
   const [savedProfile, setSavedProfile] = useState(JSON.stringify([first, last]));
   const profileGuard = useDirtyGuard(JSON.stringify([first, last]) !== savedProfile);
   const passwordGuard = useDirtyGuard(Boolean(current || next || confirmation));
+  const security = useData(api.accountSecurity, [access.id]);
   return (
     <>
       <PageTitle
@@ -980,7 +982,10 @@ export function Account() {
             </fieldset>
             </form>
           </Card>
-          <Card title="Change password">
+          {security.loading && <Loading cards={1} />}
+          <ErrorBox error={security.error} retry={security.retry} />
+          {security.data && <Card title="Sign-in methods"><GoogleAccountSecurity security={security.data} onChange={security.retry} loginPath="/admin/login" /></Card>}
+          {security.data?.hasPassword && <Card title="Change password">
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -991,7 +996,7 @@ export function Account() {
                   if (next !== confirmation)
                     throw new ApiError(400, "Your new passwords do not match.");
                   const session = getSession();
-                  await adminApi.password(current, next);
+                  await adminApi.password(current, next, confirmation);
                   passwordGuard.markClean();
                   profileGuard.markClean();
                   setCurrent("");
@@ -1045,11 +1050,12 @@ export function Account() {
               </label>
               {password.feedback}
               <button className="ad-btn gold" disabled={password.busy}>
-                Update password
+                Change password
               </button>
             </fieldset>
             </form>
-          </Card>
+            <p><Link to="/account/password-recovery">Forgot password?</Link></p>
+          </Card>}
         </div>
         <div className="ad-stack">
           <Card title="Your access">

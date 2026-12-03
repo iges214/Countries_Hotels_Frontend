@@ -64,13 +64,16 @@ Website messages work without an email service. To enable outgoing replies, conf
 | Setting | Meaning |
 | --- | --- |
 | `HotelMail__Host` | SMTP host |
+| `HotelMail__Provider` | `Smtp` (default) or `Resend` |
+| `Resend__ApiKey` | Backend-only sending key when using Resend |
+| `Resend__From` | `IGES Hotel and Suites <no-reply@igeshotel.online>` |
 | `HotelMail__Port` | SMTP port, default 587 |
 | `HotelMail__EnableSsl` | STARTTLS, default true |
 | `HotelMail__From` | Verified sender email |
 | `HotelMail__Username` | SMTP username when authentication is required |
 | `HotelMail__Password` | SMTP password; never put it in `VITE_` variables |
 
-The published email setting is a public contact/reply-to address, not an SMTP credential. Without mail configuration the reply button is disabled and the API refuses delivery. Replies reserve a unique request ID before SMTP is called; repeats cannot send twice. `Sent` means SMTP accepted the message, not that the recipient opened it. A failed or interrupted send is recorded as `Delivery uncertain`; do not blindly resend. Incoming mailbox ingestion requires an actual mail provider integration and is explicitly shown as disconnected. No external email was sent during verification; SMTP tests use a test sender.
+The published email setting is a public contact/reply-to address, not a provider credential. Without mail configuration the reply button is disabled and the API refuses delivery. Replies reserve a unique request ID before the provider is called; repeats cannot send twice. `Sent` means the configured provider accepted the message; it does not prove recipient delivery or opening. A failed or interrupted send is recorded as `Delivery uncertain`; do not blindly resend. Incoming mailbox ingestion requires an actual mail provider integration and is explicitly shown as disconnected. No external email was sent during verification; tests use a fake sender. All real outgoing mail shares durable application sending budgets. See [email configuration and activation](../NoName_Hotel.sol/docs/EMAIL-VERIFICATION.md).
 
 Payments, refunds, password recovery, email-address changes and historical event auditing remain outside the supplied backend contract. The UI does not invent those records or claim those actions succeeded. Legacy bookings must acquire physical room assignments through the existing booking owner update flow before staff can check them in.
 
