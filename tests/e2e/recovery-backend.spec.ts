@@ -1,6 +1,4 @@
-import { test, expect } from "@playwright/test";
-
-test.skip(process.env.IGES_REAL_BACKEND_TESTS !== "1", "Requires the isolated ApiHarness on port 5199.");
+import { test, expect } from "./backend-fixture";
 
 test("real backend OTP recovery changes the password and revokes old access without bypassing email verification", async ({ page, request }) => {
   test.setTimeout(90000);

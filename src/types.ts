@@ -80,6 +80,7 @@ export interface Booking {
   guests: number;
   totalPrice: number;
   status: string;
+  rowVersion: string;
   createAt: string;
   updateAt: string | null;
   rooms: number;
@@ -104,6 +105,8 @@ export interface Stay {
   roomIds: number[];
 }
 export interface BookingInput {
+  requestId: string;
+  expectedTotal?: number;
   hotelId: number;
   checkIn: string;
   checkOut: string;
@@ -111,6 +114,9 @@ export interface BookingInput {
   rooms: number;
   roomIds: number[];
 }
+export type BookingUpdate = Omit<BookingInput, "hotelId" | "requestId" | "expectedTotal"> & {
+  rowVersion: string;
+};
 export interface AuthSession {
   token: string;
   id: string;

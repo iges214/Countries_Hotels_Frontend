@@ -543,12 +543,13 @@ function LoadEdit({
   );
 }
 function EditForm({
-  booking,
+  booking: initialBooking,
   branch,
 }: {
   booking: Booking;
   branch: import("../types").Branch;
 }) {
+  const [booking, setBooking] = useState(initialBooking);
   const [s, setS] = useState<Stay>({
     branchId: booking.hotelId,
     checkIn: booking.checkIn,
@@ -604,6 +605,7 @@ function EditForm({
     setBusy(true);
     setError(undefined);
     try {
+      if (!booking.rowVersion) throw new ApiError(409, "Reload this reservation before saving. Its current version is missing.");
       if (replace) {
         const current = await Promise.all(
           s.roomIds.map((id) => api.room(s, id)),
@@ -623,13 +625,15 @@ function EditForm({
           );
         }
       }
-      await api.update(booking.hotelId, booking.id, {
+      const updated = await api.update(booking.hotelId, booking.id, {
         checkIn: s.checkIn,
         checkOut: s.checkOut,
         guests: s.guests,
         rooms: s.roomIds.length,
         roomIds: s.roomIds,
+        rowVersion: booking.rowVersion,
       });
+      setBooking(updated);
       notify(
         "Your reservation has been updated. Review the server total and status.",
       );
@@ -637,6 +641,18 @@ function EditForm({
     } catch (e) {
       setError(e);
       setConfirm(false);
+      if (e instanceof ApiError && e.status === 409) {
+        try {
+          const current = (await api.bookings(booking.hotelId)).find((b) => b.id === booking.id);
+          if (current) {
+            setBooking(current);
+            setS({ branchId: current.hotelId, checkIn: current.checkIn, checkOut: current.checkOut, guests: current.guests, category: "all", roomIds: current.roomIds });
+            setReplace(false);
+            rooms.retry();
+            setError(new ApiError(409, "Your changes were not saved. The latest reservation has been loaded. Review its dates, rooms and total before making and confirming any further changes."));
+          } else setUncertain(true);
+        } catch { setUncertain(true); }
+      }
       if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) {
         setUncertain(true);
         try {
@@ -663,6 +679,12 @@ function EditForm({
       setBusy(false);
     }
   }
+  if (!canChangeBooking(booking)) return (
+    <div className="error-box" role="alert">
+      <p>The latest reservation can no longer be edited. Your changes were not saved.</p>
+      <Link className="button outline" to={`/my-bookings/${booking.hotelId}/${booking.id}`}>Review server reservation</Link>
+    </div>
+  );
   return (
     <>
       <p>

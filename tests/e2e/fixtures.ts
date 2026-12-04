@@ -82,6 +82,7 @@ export const booking = {
   guests: 2,
   totalPrice: 110000,
   status: "Pending",
+  rowVersion: "AAAAAAAAAAE=",
   createAt: "2026-11-02T08:00:00Z",
   updateAt: null,
   rooms: 1,

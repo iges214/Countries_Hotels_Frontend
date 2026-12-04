@@ -187,7 +187,7 @@ test("price changes require review before any reservation mutation", async ({
     .click();
   await expect(page.locator(".summary-total")).toContainText("120,000");
 });
-test("uncertain reservation is reconciled through owner list without retrying the mutation", async ({
+test("uncertain reservation is reconciled through request lookup without retrying the mutation", async ({
   page,
 }) => {
   await page.addInitScript(
@@ -199,6 +199,8 @@ test("uncertain reservation is reconciled through owner list without retrying th
     if (r.request().method() === "POST") {
       count++;
       await r.abort("failed");
+    } else if (r.request().url().includes("/requests/")) {
+      await r.fulfill({ json: booking });
     } else await r.fulfill({ json: pageOf(count ? [booking] : []) });
   });
   await page.goto("/booking");
@@ -271,6 +273,7 @@ test("editing has an unsaved-changes dialog and sends owner update with explicit
     if (r.request().method() === "PUT") {
       const p = r.request().postDataJSON();
       expect(p.roomIds).toEqual([1]);
+        expect(p.rowVersion).toBe(booking.rowVersion);
       changed = { ...booking, ...p, totalPrice: 165000 };
       await r.fulfill({ json: changed });
     } else await r.fulfill({ json: pageOf([changed]) });

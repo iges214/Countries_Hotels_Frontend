@@ -198,7 +198,7 @@ export function storageSet(key: string, value: string | null) {
     /* In-memory operation remains available. */
   }
 }
-export function sameBooking(b: Booking, i: BookingInput) {
+export function sameBooking(b: Booking, i: Omit<BookingInput, "requestId">) {
   return (
     b.hotelId === i.hotelId &&
     b.checkIn === i.checkIn &&

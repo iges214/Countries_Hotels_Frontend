@@ -1,6 +1,4 @@
-import { test, expect } from "@playwright/test";
-
-test.skip(process.env.IGES_GOOGLE_AUTH_TESTS !== "1", "Requires isolated ApiHarness with fake Google enabled.");
+import { test, expect } from "./backend-fixture";
 
 test("React Google registration and fresh-proof password setup use real backend Identity and session revocation", async ({ page, request }) => {
   test.setTimeout(90000); const origin = "http://127.0.0.1:5199";
@@ -12,7 +10,10 @@ test("React Google registration and fresh-proof password setup use real backend 
       renderButton: function(element) { const button = document.createElement('button'); button.type = 'button'; button.textContent = 'Continue with Google'; button.onclick = function() { const options = window.__googleTest; options.callback({ credential: 'harness:' + options.nonce }); }; element.replaceChildren(button); }
     } } };
   ` }));
-  await page.goto("/register?returnTo=%2Fprofile"); await expect(page.locator(".site-loader")).toHaveCount(0); await page.getByRole("button", { name: "Continue with Google" }).click();
+  const initialChallenge = page.waitForResponse(response => response.url().endsWith("/api/v1/auth/google/challenge") && response.request().method() === "POST");
+  await page.goto("/register?returnTo=%2Fprofile");
+  expect((await initialChallenge).status()).toBe(200);
+  await expect(page.locator(".site-loader")).toHaveCount(0); await page.getByRole("button", { name: "Continue with Google" }).click();
   await expect(page).toHaveURL(/\/profile$/);
   const previousToken = (await page.evaluate(() => sessionStorage.getItem("iges.token")))!;
   const security = await request.get(origin + "/api/v1/account/security", { headers: { Authorization: "Bearer " + previousToken } });

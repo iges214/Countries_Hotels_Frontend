@@ -103,6 +103,7 @@ describe("hotel booking rules", () => {
   });
   it("reconciles only the same branch, dates, occupancy and complete room selection", () => {
     const input: BookingInput = {
+      requestId: "18c03b31-7682-4d82-bdef-4932f9e42b33",
       hotelId: 1,
       checkIn: "2027-01-01",
       checkOut: "2027-01-03",
@@ -110,7 +111,8 @@ describe("hotel booking rules", () => {
       rooms: 2,
       roomIds: [2, 1],
     };
-    const b = { ...input, roomIds: [1, 2] } as Booking;
+    const b: Booking = { ...input, roomIds: [1, 2], id: 1, hotelName: "Test branch", totalPrice: 200,
+      status: "Pending", rowVersion: "AAAAAAAAAAE=", createAt: "2026-12-03T00:00:00Z", updateAt: null, currencyCode: "NGN" };
     expect(sameBooking(b, input)).toBe(true);
     expect(sameBooking({ ...b, hotelId: 2 }, input)).toBe(false);
     expect(sameBooking({ ...b, roomIds: [1, 3] }, input)).toBe(false);
