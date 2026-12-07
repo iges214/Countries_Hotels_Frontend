@@ -5,6 +5,7 @@ import { useImagery, useRooms } from "../hooks";
 import {
   dateLabel,
   matches,
+  eligible,
   money,
   nights,
   sameBooking,
@@ -38,8 +39,11 @@ export function BookingPage() {
   const go = useGo();
   const [stage, setStage] = useState<"choose" | "review">("choose");
   const [error, setError] = useState<unknown>();
+  const [draftPending, setDraftPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const currentStay = useRef(stay);
+  currentStay.current = stay;
   const [dialog, setDialog] = useState<
     "account" | "submit" | "conflict" | "price" | undefined
   >();
@@ -63,9 +67,10 @@ export function BookingPage() {
     setStage("choose");
     setReviewRooms([]);
     setError(undefined);
-  }, [stay.branchId, stay.checkIn, stay.checkOut, stay.guests, stay.category]);
+  }, [stay.branchId, stay.checkIn, stay.checkOut, stay.guests, stay.adults, stay.children, stay.category]);
   useEffect(() => {
     if (
+      validateStay(stay, branch).length > 0 ||
       rooms.loading ||
       !rooms.data ||
       rooms.error ||
@@ -117,7 +122,7 @@ export function BookingPage() {
       selected.some(
         (r) =>
           r.hotelId !== stay.branchId ||
-          r.category.toLowerCase() === "platinum",
+          !eligible(r, stay.children),
       )
     )
       errors.push("Choose rooms in this branch from an online category.");
@@ -142,11 +147,12 @@ export function BookingPage() {
     setError(undefined);
     try {
       const current = await revalidate();
+      if (currentStay.current !== stay || !ownsSession(auth.id)) return;
       if (
         current.some(
           (r) =>
             r.hotelId !== stay.branchId ||
-            r.category.toLowerCase() === "platinum",
+            !eligible(r, stay.children),
         ) ||
         current.reduce((n, r) => n + r.maxGuests, 0) < stay.guests
       )
@@ -256,7 +262,7 @@ export function BookingPage() {
     }
   }
   async function submit() {
-    if (busyRef.current || attemptRef.current || !auth) return;
+    if (draftPending || stage !== "review" || selectionErrors().length || busyRef.current || attemptRef.current || !auth) return;
     busyRef.current = true;
     setBusy(true);
     setError(undefined);
@@ -265,11 +271,12 @@ export function BookingPage() {
     let currentAttempt: Attempt | null = null;
     try {
       const current = await revalidate();
+      if (currentStay.current !== stay || !ownsSession(auth.id)) return;
       if (
         current.some(
           (r) =>
             r.hotelId !== stay.branchId ||
-            r.category.toLowerCase() === "platinum",
+            !eligible(r, stay.children),
         ) ||
         current.reduce((n, r) => n + r.maxGuests, 0) < stay.guests
       )
@@ -295,7 +302,7 @@ export function BookingPage() {
         hotelId: stay.branchId,
         checkIn: stay.checkIn,
         checkOut: stay.checkOut,
-        guests: stay.guests,
+        guests: stay.guests, adults: stay.adults ?? stay.guests, children: stay.children ?? 0,
         rooms: stay.roomIds.length,
         roomIds: [...stay.roomIds],
         expectedTotal: Math.round(total * 100) / 100,
@@ -354,12 +361,18 @@ export function BookingPage() {
       <Steps step={stage === "review" ? 3 : 1} />
       <div className="container booking-container">
         <StaySearch
+          locked={busy || !!attempt}
+          onDraftChange={(pending) => {
+            setDraftPending(pending);
+            if (pending) setStage("choose");
+          }}
           showCategory
           onSearch={() => {
             setStage("choose");
             rooms.retry();
           }}
         />
+        {draftPending && <p role="status">Check availability to apply your search changes before reviewing.</p>}
         <ErrorBox
           error={catalogError || error || rooms.error}
           retry={catalogError ? reload : rooms.error ? rooms.retry : undefined}
@@ -471,6 +484,7 @@ export function BookingPage() {
                   {stay.guests} guests · Select multiple rooms when needed. Room
                   capacities add together.
                 </p>
+                {(stay.children ?? 0) > 0 && <p role="status">Families can book Standard, Twin and VIP rooms. {selected.some(r => !eligible(r, stay.children)) && "Remove the restricted room from your selection to continue."}</p>}
                 {rooms.loading ? (
                   <Loading cards={2} />
                 ) : (
@@ -543,7 +557,7 @@ export function BookingPage() {
                                     ? ""
                                     : "outline")
                                 }
-                                disabled={!!attempt || busy}
+                                disabled={!!attempt || busy || (!eligible(room, stay.children) && !stay.roomIds.includes(room.id))}
                                 onClick={() => select(room)}
                               >
                                 {stay.roomIds.includes(room.id) ? (
@@ -598,8 +612,8 @@ export function BookingPage() {
               className="button gold w-full"
               disabled={
                 busy ||
-                !!attempt ||
-                !selected.length ||
+                draftPending || !!attempt ||
+                !selected.length || selected.length > stay.guests || selected.some(r => !eligible(r, stay.children)) ||
                 capacity < stay.guests ||
                 DEMO ||
                 rooms.loading
@@ -681,7 +695,7 @@ export function BookingPage() {
                 <br />
                 {dateLabel(stay.checkIn)} — {dateLabel(stay.checkOut)}
                 <br />
-                {stay.guests} guests · Rooms{" "}
+                {stay.adults ?? stay.guests} adults and {stay.children ?? 0} children · Rooms{" "}
                 {stay.roomIds
                   .map((id) => selected.find((r) => r.id === id)?.number)
                   .join(", ")}

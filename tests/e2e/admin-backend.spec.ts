@@ -59,7 +59,7 @@ test("admin dashboard uses real backend room, booking, stay, website and message
       hotelId: 1,
       checkIn: day,
       checkOut: checkout.toISOString().slice(0, 10),
-      guests: 2,
+      guests: 2, adults: 2, children: 0,
       rooms: 1,
       roomIds: [3],
       requestId: crypto.randomUUID(),

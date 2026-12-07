@@ -90,7 +90,7 @@ export function initialStay(): Stay {
       ) &&
       !validateStay({ ...s, branchId: 1 }, undefined).length
     )
-      return s;
+      return { ...s, children: s.children ?? 0, adults: s.adults ?? s.guests };
   } catch {
     /* Invalid or unavailable storage. */
   }
@@ -99,7 +99,7 @@ export function initialStay(): Stay {
     branchId: 0,
     checkIn: addDays(d, 1),
     checkOut: addDays(d, 3),
-    guests: 2,
+    guests: 2, adults: 2, children: 0,
     category: "all",
     roomIds: [],
   };
@@ -132,7 +132,11 @@ export function validateStay(s: Stay, branch?: Branch): string[] {
     e.push("Choose a check-out date 1–365 nights after check-in.");
   if (!Number.isInteger(s.guests) || s.guests < 1 || s.guests > 10)
     e.push("Choose between 1 and 10 guests.");
+  if ((s.adults != null || s.children != null) && (!Number.isInteger(s.adults) || !Number.isInteger(s.children) || s.adults! < 0 || s.children! < 0 || s.adults! + s.children! !== s.guests)) e.push("Declare the adults and children for every guest.");
   return e;
+}
+export function eligible(room: Room, children?: number | null) {
+  return room.eligibleForPublicBooking !== false && room.policy?.publicBooking === true && (!children || room.policy.childrenAllowed);
 }
 export function matches(room: Room, key: Stay["category"]) {
   if (room.category.toLowerCase() === "platinum") return false;
@@ -150,7 +154,8 @@ export function roomQuery(
   const q: Record<string, string | number | boolean> = {
     checkIn: s.checkIn,
     checkOut: s.checkOut,
-    guests: perRoomGuests ? s.guests : 1,
+    guests: s.guests, multipleRooms: !perRoomGuests,
+    ...(s.adults != null && s.children != null ? { adults: s.adults, children: s.children } : {}),
   };
   const c = categories.find((c) => c.key === s.category);
   if (c) {
@@ -204,6 +209,7 @@ export function sameBooking(b: Booking, i: Omit<BookingInput, "requestId">) {
     b.checkIn === i.checkIn &&
     b.checkOut === i.checkOut &&
     b.guests === i.guests &&
+    (i.children == null || (b.children === i.children && b.adults === i.adults)) &&
     b.roomIds.length === i.roomIds.length &&
     [...b.roomIds].sort((a, b) => a - b).join(",") ===
       [...i.roomIds].sort((a, b) => a - b).join(",")

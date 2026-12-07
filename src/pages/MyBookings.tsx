@@ -1,3 +1,5 @@
+import { PartyFields } from "../components";
+import { eligible } from "../stay";
 import { useEffect, useRef, useState } from "react";
 import {
   useBeforeUnload,
@@ -554,7 +556,7 @@ function EditForm({
     branchId: booking.hotelId,
     checkIn: booking.checkIn,
     checkOut: booking.checkOut,
-    guests: booking.guests,
+    guests: booking.guests, adults: booking.adults, children: booking.children,
     category: "all",
     roomIds: booking.roomIds,
   });
@@ -572,7 +574,7 @@ function EditForm({
     !done &&
     (s.checkIn !== booking.checkIn ||
       s.checkOut !== booking.checkOut ||
-      s.guests !== booking.guests ||
+      s.guests !== booking.guests || s.children !== booking.children || s.adults !== booking.adults ||
       s.roomIds.join(",") !== booking.roomIds.join(","));
   const blocker = useBlocker(dirty && !busy);
   useBeforeUnload((e) => {
@@ -593,6 +595,8 @@ function EditForm({
   async function save() {
     if (lock.current || uncertain) return;
     const errors = validateStay(s, branch);
+    if (s.adults == null || s.children == null) errors.push("Declare adults and children before changing this reservation.");
+    if (replace && selected.some(r => !eligible(r, s.children))) errors.push("Choose eligible rooms for all guests.");
     if (!s.roomIds.length) errors.push("Select at least one room.");
     if (replace && selected.reduce((n, r) => n + r.maxGuests, 0) < s.guests)
       errors.push("The replacement rooms need enough capacity for all guests.");
@@ -610,6 +614,7 @@ function EditForm({
         const current = await Promise.all(
           s.roomIds.map((id) => api.room(s, id)),
         );
+        if (current.some(r => !eligible(r, s.children))) throw new ApiError(409, "These rooms are unavailable for the declared party.");
         if (
           current.some(
             (r) =>
@@ -628,7 +633,7 @@ function EditForm({
       const updated = await api.update(booking.hotelId, booking.id, {
         checkIn: s.checkIn,
         checkOut: s.checkOut,
-        guests: s.guests,
+        guests: s.guests, adults: s.adults, children: s.children,
         rooms: s.roomIds.length,
         roomIds: s.roomIds,
         rowVersion: booking.rowVersion,
@@ -644,9 +649,10 @@ function EditForm({
       if (e instanceof ApiError && e.status === 409) {
         try {
           const current = (await api.bookings(booking.hotelId)).find((b) => b.id === booking.id);
+          if (current && current.rowVersion === booking.rowVersion) return;
           if (current) {
             setBooking(current);
-            setS({ branchId: current.hotelId, checkIn: current.checkIn, checkOut: current.checkOut, guests: current.guests, category: "all", roomIds: current.roomIds });
+            setS({ branchId: current.hotelId, checkIn: current.checkIn, checkOut: current.checkOut, guests: current.guests, adults: current.adults, children: current.children, category: "all", roomIds: current.roomIds });
             setReplace(false);
             rooms.retry();
             setError(new ApiError(409, "Your changes were not saved. The latest reservation has been loaded. Review its dates, rooms and total before making and confirming any further changes."));
@@ -663,7 +669,7 @@ function EditForm({
             current &&
             current.checkIn === s.checkIn &&
             current.checkOut === s.checkOut &&
-            current.guests === s.guests &&
+            current.guests === s.guests && current.adults === s.adults && current.children === s.children &&
             [...current.roomIds].sort().join(",") ===
               [...s.roomIds].sort().join(",")
           ) {
@@ -692,6 +698,7 @@ function EditForm({
         retained when you keep all booked rooms. The hotel checks availability
         when you save.
       </p>
+      {(booking.adults == null || booking.children == null) && <p>This reservation records only a guest total. Declare the adults and children before changing the stay.</p>}
       <ErrorBox error={error} />
       {uncertain && (
         <div className="error-box">
@@ -747,17 +754,7 @@ function EditForm({
               required
             />
           </label>
-          <label className="form-field">
-            Guests
-            <input
-              type="number"
-              min="1"
-              max="10"
-              value={s.guests}
-              onChange={(e) => setS({ ...s, guests: Number(e.target.value) })}
-              required
-            />
-          </label>
+          <PartyFields adults={s.adults} childrenCount={s.children} onChange={(adults, children) => setS({ ...s, adults, children, guests: (adults ?? 0) + (children ?? 0) })} />
         </div>
         <label className="checkbox-field">
           <input
@@ -798,6 +795,7 @@ function EditForm({
                 <label className="replacement-room" key={r.id}>
                   <input
                     type="checkbox"
+                    disabled={!eligible(r, s.children) && !s.roomIds.includes(r.id)}
                     checked={s.roomIds.includes(r.id)}
                     onChange={(e) =>
                       setS({
@@ -832,7 +830,7 @@ function EditForm({
         <div className="button-row">
           <button
             className="button gold"
-            disabled={busy || uncertain || !dirty || !s.roomIds.length}
+            disabled={busy || uncertain || !dirty || !s.roomIds.length || s.adults == null || s.children == null || s.roomIds.length > s.guests || (replace && selected.some(r => !eligible(r, s.children)))}
             type="submit"
           >
             Review changes <ArrowRight size={16} />
@@ -853,7 +851,7 @@ function EditForm({
           }}
         >
           <p>
-            {s.checkIn} — {s.checkOut} · {s.guests} guests
+            {s.checkIn} — {s.checkOut} · {s.guests} guests ({s.adults ?? "?"} adults, {s.children ?? "?"} children)
             <br />
             Physical room IDs: {s.roomIds.join(", ")}
           </p>

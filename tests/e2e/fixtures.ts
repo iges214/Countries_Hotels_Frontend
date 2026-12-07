@@ -39,6 +39,7 @@ export const room = (
         : number < 401
           ? "Vvip"
           : "Platinum",
+  policy: {publicBooking: number < 480, childrenAllowed: number <= 300, accountRequired: number >= 350, payLaterAllowed: number >= 350},
   floor: number < 201 ? 1 : number < 301 ? 2 : 3,
   description: "A published room with a private bathroom.",
   bedType: number === 160 ? "Twin" : "King",
@@ -79,7 +80,7 @@ export const booking = {
   hotelName: branch.name,
   checkIn: "2027-04-10",
   checkOut: "2027-04-12",
-  guests: 2,
+  guests: 2, adults: 2, children: 0,
   totalPrice: 110000,
   status: "Pending",
   rowVersion: "AAAAAAAAAAE=",

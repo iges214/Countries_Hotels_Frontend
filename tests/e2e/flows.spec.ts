@@ -68,7 +68,7 @@ test("selected stay survives registration and login and submits once, showing au
         hotelId: 1,
         rooms: 1,
         roomIds: [1],
-        guests: 2,
+        guests: 2, adults: 2, children: 0,
       });
       created = true;
       await r.fulfill({ json: { ...booking, totalPrice: 112000 } });
@@ -417,4 +417,74 @@ test("primary pages reflow at phone, tablet and desktop widths, with accessible 
     .getByRole("link", { name: "Kitchen", exact: true })
     .click();
   await expect(page).toHaveURL(/kitchen/);
+});
+
+for (const width of [390, 1440]) {
+  test(`family eligibility keeps the selected suite visible at ${width}px`, async ({page}) => {
+    await page.setViewportSize({width, height:900});
+    await page.goto("/booking");
+    const suite = page.locator(".available-room").filter({has:page.getByRole("heading",{name:"Room 351",exact:true})});
+    await suite.getByRole("button",{name:"Select room",exact:true}).click();
+    await page.getByLabel(/Adults \(18/).selectOption("1");
+    await page.getByLabel(/Children \(below/).selectOption("1");
+    await expect(page.getByText(/Remove the restricted room/)).toBeVisible();
+    await page.screenshot({path:test.info().outputPath("family-room-selection.png"), fullPage:true});
+    await expect(page.getByRole("button",{name:"Continue to review"})).toBeDisabled();
+    await suite.getByRole("button",{name:"Selected",exact:true}).click();
+    await expect(suite.getByRole("button",{name:"Select room",exact:true})).toBeDisabled();
+    const standard = page.locator(".available-room").filter({has:page.getByRole("heading",{name:"Room 100",exact:true})});
+    await standard.getByRole("button",{name:"Select room",exact:true}).click();
+    await expect(page.getByRole("button",{name:"Continue to review"})).toBeEnabled();
+  });
+}
+
+test("historical edits require both age declarations before review", async ({page}) => {
+  await page.addInitScript(t=>sessionStorage.setItem("iges.token", t), token());
+  await page.route("**/api/v1/branches/1/bookings**", r=>r.fulfill({json:pageOf([{...booking, adults:null, children:null}])}));
+  await page.goto("/my-bookings/1/41/edit");
+  await expect(page.getByText(/records only a guest total/)).toBeVisible();
+  await page.getByLabel("Check-out",{exact:true}).fill("2027-04-13");
+  await expect(page.getByRole("button",{name:"Review changes"})).toBeDisabled();
+  await page.getByLabel(/Adults \(18/).selectOption("1");
+  await page.getByLabel(/Children \(below/).selectOption("1");
+  await page.getByRole("button",{name:"Review changes"}).click();
+  await expect(page.getByRole("dialog")).toContainText("1 adults, 1 children");
+});
+
+test("inspected suite follows the current party in both directions", async ({page}) => {
+  await page.goto("/rooms/vvip");
+  const room = page.getByLabel("Inspect a physical room");
+  await room.selectOption({label: "Room 351 · Honeymoon suite"});
+  await expect(page.getByRole("button", {name: "Select this room"})).toBeEnabled();
+  await page.getByLabel(/Adults \(18/).selectOption("1");
+  await page.getByLabel(/Children \(below/).selectOption("1");
+  await expect(page.getByRole("button", {name: "Unavailable for this party"})).toBeDisabled();
+  await page.getByLabel(/Children \(below/).selectOption("0");
+  await page.getByLabel(/Adults \(18/).selectOption("2");
+  await expect(page.getByRole("button", {name: "Select this room"})).toBeEnabled();
+});
+
+test("changing the reviewed party requires a fresh review and submits the displayed counts", async ({page}) => {
+  await seed(page, true);
+  const requests: unknown[] = [];
+  await page.route("**/api/v1/branches/1/bookings", async route => {
+    if (route.request().method() !== "POST") return route.fallback();
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({json: booking});
+  });
+  await page.goto("/booking");
+  const standard = page.locator(".available-room").filter({has: page.getByRole("heading", {name: "Room 100", exact: true})});
+  await standard.getByRole("button", {name: "Select room", exact: true}).click();
+  await page.getByRole("button", {name: "Continue to review"}).click();
+  const submit = page.getByRole("button", {name: "Submit reservation", exact: true});
+  await expect(submit).toBeVisible();
+  await page.getByLabel(/Adults \(18/).selectOption("1");
+  await page.getByLabel(/Children \(below/).selectOption("1");
+  await expect(submit).toHaveCount(0);
+  expect(requests).toHaveLength(0);
+  await page.getByRole("button", {name: "Continue to review"}).click();
+  await submit.click();
+  await page.getByRole("dialog").getByRole("button", {name: /confirm|submit/i}).click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0]).toMatchObject({adults: 1, children: 1, guests: 2});
 });

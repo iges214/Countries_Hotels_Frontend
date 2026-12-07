@@ -569,29 +569,43 @@ export function SectionTitle({
     </div>
   );
 }
+export function PartyFields({ adults, childrenCount, onChange, disabled }: { adults?: number | null; childrenCount?: number | null; disabled?: boolean; onChange: (adults: number | null, children: number | null) => void }) {
+  return <>{(["Adults (18 years and above)", "Children (below 18, including infants)"] as const).map((label, index) =>
+    <label key={label}><Users /><span>{label}<select disabled={disabled} value={(index ? childrenCount : adults) ?? ""}
+      onChange={e => index ? onChange(adults ?? null, Number(e.target.value)) : onChange(Number(e.target.value), childrenCount ?? null)}>
+      <option value="" disabled>Choose count</option>{Array.from({length: 11}, (_, n) => <option key={n} value={n}>{n}</option>)}
+    </select></span></label>)}</>;
+}
 export function StaySearch({
   onSearch,
+  locked = false,
+  onDraftChange,
   showCategory = false,
   compact = false,
 }: {
   onSearch: (s: Stay) => void;
+  locked?: boolean;
+  onDraftChange?: (pending: boolean) => void;
   showCategory?: boolean;
   compact?: boolean;
 }) {
   const { stay, setStay, branches, branch } = useHotel();
-  const [value, setValue] = useState(stay);
+  const [draft, setValue] = useState(stay);
+  const value = { ...draft, adults: stay.adults, children: stay.children, guests: stay.guests };
   const [errors, setErrors] = useState<string[]>([]);
   const [pending, setPending] = useState<Stay>();
   useEffect(() => {
     setValue(stay);
-  }, [stay]);
+    onDraftChange?.(false);
+  }, [stay.branchId, stay.category, stay.checkIn, stay.checkOut]);
   function apply(s: Stay) {
+    onDraftChange?.(false);
     setStay(s);
     onSearch(s);
   }
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const next = { ...value, roomIds: [] };
+    const next = { ...value, adults: value.adults ?? value.guests, children: value.children ?? 0, roomIds: value.branchId === stay.branchId && value.category === stay.category && value.checkIn === stay.checkIn && value.checkOut === stay.checkOut ? stay.roomIds : [] };
     const errors = validateStay(
       next,
       branches.find((b) => b.id === next.branchId),
@@ -604,11 +618,15 @@ export function StaySearch({
     }
     apply(next);
   }
-  const field = (key: keyof Stay, v: string | number) =>
-    setValue({ ...value, [key]: v });
+  const field = (key: keyof Stay, v: string | number) => {
+    const next = { ...value, [key]: v };
+    setValue(next);
+    onDraftChange?.(next.branchId !== stay.branchId || next.category !== stay.category || next.checkIn !== stay.checkIn || next.checkOut !== stay.checkOut);
+  };
   return (
     <>
       <form
+        inert={locked}
         onSubmit={submit}
         className={"search-panel " + (compact ? "compact" : "")}
         noValidate
@@ -665,22 +683,8 @@ export function StaySearch({
               />
             </span>
           </label>
-          <label>
-            <Users />
-            <span>
-              Guests
-              <select
-                value={value.guests}
-                onChange={(e) => field("guests", Number(e.target.value))}
-              >
-                {Array.from({ length: 10 }, (_, i) => (
-                  <option key={i} value={i + 1}>
-                    {i + 1} {i === 0 ? "guest" : "guests"}
-                  </option>
-                ))}
-              </select>
-            </span>
-          </label>
+          <PartyFields disabled={locked} adults={value.adults ?? value.guests} childrenCount={value.children ?? 0}
+            onChange={(adults, children) => setStay({ ...stay, adults, children, guests: (adults ?? 0) + (children ?? 0) })} />
           {showCategory && (
             <label>
               <BedDouble />
@@ -760,6 +764,7 @@ export function RoomSpecs({ room }: { room: Room }) {
         {room.sizeSquareMetres} m²
       </span>
       <span>Floor {room.floor}</span>
+      {room.policy && <span>{!room.policy.publicBooking ? "Management reservations only" : room.policy.childrenAllowed ? "Children welcome" : "Adults only"}</span>}
     </div>
   );
 }
@@ -935,7 +940,7 @@ export function StaySummary({
         </div>
         <div>
           <dt>Guests</dt>
-          <dd>{stay.guests}</dd>
+          <dd>{stay.guests} ({stay.adults ?? stay.guests} adults, {stay.children ?? 0} children)</dd>
         </div>
         {selected.map((r) => (
           <div key={r.id}>

@@ -1,3 +1,4 @@
+import { PlatinumReservation } from "./PlatinumReservation";
 import { useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -454,6 +455,7 @@ export function Bookings() {
           {arrivals ? "Show all dates" : "View today’s arrivals"}
         </button>
       </PageTitle>
+      {branch && <PlatinumReservation key={branch.id} branchId={branch.id} zone={branch.timeZoneId} saved={data.retry} />}
       <Tabs
         value={status}
         onChange={setStatus}
@@ -546,7 +548,7 @@ export function BookingDetails() {
     let remaining = b!.guests;
     const initial: Record<number, number> = {};
     b!.assignments.forEach((a) => {
-      const count = Math.min(a.maxGuests, Math.max(0, remaining));
+      const count = a.adults != null && a.children != null ? a.adults + a.children : Math.min(a.maxGuests, Math.max(0, remaining));
       initial[a.roomId] = count;
       remaining -= count;
     });
@@ -589,6 +591,7 @@ export function BookingDetails() {
         )}
       </PageTitle>
       {action.feedback}
+      {canChange && b.rowVersion && <PlatinumReservation key={b.id + b.rowVersion} branchId={branch.id} zone={branch.timeZoneId} existing={b} saved={data.retry} />}
       <div className="ad-status-line">
         <BookingStatus status={b.status} />
         {active && <Badge tone="green">Checked in</Badge>}

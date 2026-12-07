@@ -44,6 +44,8 @@ export interface Photo {
   caption: string;
 }
 export interface Room {
+  eligibleForPublicBooking?: boolean;
+  policy?: { publicBooking: boolean; childrenAllowed: boolean; accountRequired: boolean; payLaterAllowed: boolean };
   id: number;
   hotelId: number;
   number: number;
@@ -72,6 +74,8 @@ export interface Offering {
   currencyCode: string;
 }
 export interface Booking {
+  children?: number | null;
+  adults?: number | null;
   id: number;
   hotelId: number;
   hotelName: string;
@@ -97,6 +101,8 @@ export interface GuestAccount {
 }
 export type CategoryKey = "standard" | "twin" | "vip" | "vvip";
 export interface Stay {
+  children?: number | null;
+  adults?: number | null;
   branchId: number;
   checkIn: string;
   checkOut: string;
@@ -105,6 +111,8 @@ export interface Stay {
   roomIds: number[];
 }
 export interface BookingInput {
+  children?: number | null;
+  adults?: number | null;
   requestId: string;
   expectedTotal?: number;
   hotelId: number;

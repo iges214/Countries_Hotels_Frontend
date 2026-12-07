@@ -29,6 +29,8 @@ export interface Assignment {
   maxGuests: number;
   guests: number | null;
   nightlyRate: number;
+  adults?: number | null;
+  children?: number | null;
 }
 export interface AdminBooking {
   id: number;
@@ -48,6 +50,7 @@ export interface AdminBooking {
   actualCheckOutAt: string | null;
   expectedCheckoutAt: string;
   assignments: Assignment[];
+  rowVersion: string;
 }
 export interface WebsiteSettings {
   displayName: string;
