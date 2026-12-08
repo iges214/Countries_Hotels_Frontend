@@ -2,7 +2,6 @@ import type {
   AuthSession,
   Booking,
   BookingInput,
-  BookingUpdate,
   Branch,
   GuestAccount,
   Offering,
@@ -447,18 +446,18 @@ export const api = {
     password: string;
   }) =>
     request<{ verificationRequired?: boolean }>("/auth/register", { method: "POST", body: JSON.stringify(value) }),
-  create: (input: BookingInput) =>
+  bookingByRequest: (hotelId: number, requestId: string) =>
+    request<Booking>(`/branches/${hotelId}/bookings/requests/${requestId}`, {}, true),
+  create: (input: BookingInput & { requestId: string }) =>
     request<Booking>(
       `/branches/${input.hotelId}/bookings`,
       { method: "POST", body: JSON.stringify(input) },
       true,
     ),
-  bookingRequest: (branchId: number, requestId: string) =>
-    request<Booking>(`/branches/${branchId}/bookings/requests/${encodeURIComponent(requestId)}`, {}, true),
   update: (
     branchId: number,
     id: number,
-    input: BookingUpdate,
+    input: Omit<BookingInput, "hotelId">,
   ) =>
     request<Booking>(
       `/branches/${branchId}/bookings/${id}`,

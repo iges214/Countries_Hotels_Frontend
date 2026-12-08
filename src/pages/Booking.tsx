@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, DEMO, getSession } from "../api";
+import { api, ApiError, DEMO } from "../api";
 import { useHotel } from "../context";
 import { useImagery, useRooms } from "../hooks";
 import {
   dateLabel,
   matches,
-  eligible,
   money,
   nights,
   sameBooking,
+  storageSet,
   validateStay,
 } from "../stay";
 import type { Booking, BookingInput, Room } from "../types";
-import { clearAttempt, loadAttempt, newBookingInput, persistAttempt, type BookingAttempt as Attempt } from "../bookingAttempts";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -31,6 +30,12 @@ import {
   Steps,
   useGo,
 } from "../components";
+interface Attempt {
+  userId: string;
+  input: BookingInput & { requestId?: string };
+  baseline?: number[];
+  started: number;
+}
 export function BookingPage() {
   const { stay, setStay, branch, auth, notify, catalogError, reload, website } =
     useHotel();
@@ -39,20 +44,20 @@ export function BookingPage() {
   const go = useGo();
   const [stage, setStage] = useState<"choose" | "review">("choose");
   const [error, setError] = useState<unknown>();
-  const [draftPending, setDraftPending] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
-  const currentStay = useRef(stay);
-  currentStay.current = stay;
   const [dialog, setDialog] = useState<
     "account" | "submit" | "conflict" | "price" | undefined
   >();
   const [inspect, setInspect] = useState<Room>();
-  const [attempt, setAttempt] = useState<Attempt | null>(() => loadAttempt(auth?.id));
-  const attemptRef = useRef(attempt);
-  const ownerRef = useRef(auth?.id);
-  ownerRef.current = auth?.id;
-  const ownsSession = (userId: string) => ownerRef.current === userId && getSession()?.id === userId;
+  const [attempt, setAttempt] = useState<Attempt | null>(() => {
+    try {
+      const a = JSON.parse(sessionStorage.getItem("iges.attempt") || "null");
+      return a?.userId === auth?.id ? a : null;
+    } catch {
+      return null;
+    }
+  });
   const [reconciled, setReconciled] = useState(false);
   const [reconcileMessage, setReconcileMessage] = useState("");
   const [reviewRooms, setReviewRooms] = useState<Room[]>([]);
@@ -67,10 +72,9 @@ export function BookingPage() {
     setStage("choose");
     setReviewRooms([]);
     setError(undefined);
-  }, [stay.branchId, stay.checkIn, stay.checkOut, stay.guests, stay.adults, stay.children, stay.category]);
+  }, [stay.branchId, stay.checkIn, stay.checkOut, stay.guests, stay.category]);
   useEffect(() => {
     if (
-      validateStay(stay, branch).length > 0 ||
       rooms.loading ||
       !rooms.data ||
       rooms.error ||
@@ -92,11 +96,7 @@ export function BookingPage() {
     }
   }, [rooms.data, rooms.loading]);
   useEffect(() => {
-    const saved = loadAttempt(auth?.id);
-    attemptRef.current = saved;
-    setAttempt(saved);
-    setReconciled(false);
-    if (saved) void reconcile(saved);
+    if (attempt && auth?.id === attempt.userId) void reconcile(attempt);
   }, [auth?.id]);
   function select(room: Room) {
     setStay({
@@ -122,7 +122,7 @@ export function BookingPage() {
       selected.some(
         (r) =>
           r.hotelId !== stay.branchId ||
-          !eligible(r, stay.children),
+          r.category.toLowerCase() === "platinum",
       )
     )
       errors.push("Choose rooms in this branch from an online category.");
@@ -147,12 +147,11 @@ export function BookingPage() {
     setError(undefined);
     try {
       const current = await revalidate();
-      if (currentStay.current !== stay || !ownsSession(auth.id)) return;
       if (
         current.some(
           (r) =>
             r.hotelId !== stay.branchId ||
-            !eligible(r, stay.children),
+            r.category.toLowerCase() === "platinum",
         ) ||
         current.reduce((n, r) => n + r.maxGuests, 0) < stay.guests
       )
@@ -180,42 +179,31 @@ export function BookingPage() {
     }
   }
   function saveAttempt(a: Attempt | null) {
-    if (a) {
-      try { persistAttempt(a); }
-      catch { throw new ApiError(503, "Your browser could not save this booking request. Enable session storage before submitting so a lost response can be recovered safely."); }
-    } else if (ownerRef.current) clearAttempt(ownerRef.current);
-    attemptRef.current = a;
     setAttempt(a);
+    storageSet("iges.attempt", a ? JSON.stringify(a) : null);
   }
-  function complete(a: Attempt, result: Booking) {
-    if (!ownsSession(a.userId)) return;
+  function finishBooking(result: Booking) {
     saveAttempt(null);
     setStay({ ...stay, roomIds: [] });
     notify("Your reservation has been received. Check its status below.");
     go(`/booking/confirmation/${result.hotelId}/${result.id}`, true);
   }
-  async function reconcile(a = attempt) {
-    if (!a || !ownsSession(a.userId)) return;
+  async function reconcile(a = attempt, retry = false) {
+    if (!a || auth?.id !== a.userId) return;
     setBusy(true);
     setError(undefined);
     try {
       if (a.input.requestId) {
-        try {
-          const result = await api.bookingRequest(a.input.hotelId, a.input.requestId);
-          complete(a, result);
-        } catch (e) {
-          if (!(e instanceof ApiError) || e.status !== 404) throw e;
-          if (!ownsSession(a.userId)) return;
-          setReconciled(true);
-          setReconcileMessage("No reservation is visible for this request yet. You can safely retry the same request; it will not create a second reservation if the first submission completes.");
-        }
+        const result = retry
+          ? await api.create({ ...a.input, requestId: a.input.requestId })
+          : await api.bookingByRequest(a.input.hotelId, a.input.requestId);
+        finishBooking(result);
         return;
       }
-      // Compatibility for an uncertain request saved before request identities.
+      // Older saved attempts have no request ID and can only be checked manually.
       const bookings = await api.bookings(a.input.hotelId);
-      if (!ownsSession(a.userId)) return;
       const matches = bookings.filter(
-        (b) => !a.baseline.includes(b.id) && sameBooking(b, a.input),
+        (b) => !a.baseline?.includes(b.id) && sameBooking(b, a.input),
       );
       setReconciled(true);
       if (matches.length === 1) {
@@ -232,37 +220,19 @@ export function BookingPage() {
             : "No new matching reservation is visible yet. The previous request may still be processing. Recheck your bookings or contact management before making another reservation.",
         );
     } catch (e) {
-      if (!ownsSession(a.userId)) return;
+      if (a.input.requestId && !retry && e instanceof ApiError && e.status === 404) {
+        setReconciled(true);
+        setReconcileMessage("Your request has not been found. You can retry the same reservation.");
+        return;
+      }
       setError(e);
       setReconciled(false);
     } finally {
       setBusy(false);
     }
   }
-  async function retryAttempt() {
-    const a = attemptRef.current;
-    if (busyRef.current || !a?.input.requestId || !ownsSession(a.userId)) return;
-    busyRef.current = true;
-    setBusy(true);
-    setError(undefined);
-    try {
-      // The saved payload, quote and identity stay identical across retries.
-      complete(a, await api.create(a.input as BookingInput));
-    } catch (e) {
-      if (!ownsSession(a.userId)) return;
-      setError(e);
-      if (e instanceof ApiError && [400, 403, 404, 409].includes(e.status)) {
-        saveAttempt(null);
-        setStage("choose");
-        rooms.retry();
-      } else await reconcile(a);
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  }
   async function submit() {
-    if (draftPending || stage !== "review" || selectionErrors().length || busyRef.current || attemptRef.current || !auth) return;
+    if (busyRef.current || attempt || !auth) return;
     busyRef.current = true;
     setBusy(true);
     setError(undefined);
@@ -271,12 +241,11 @@ export function BookingPage() {
     let currentAttempt: Attempt | null = null;
     try {
       const current = await revalidate();
-      if (currentStay.current !== stay || !ownsSession(auth.id)) return;
       if (
         current.some(
           (r) =>
             r.hotelId !== stay.branchId ||
-            !eligible(r, stay.children),
+            r.category.toLowerCase() === "platinum",
         ) ||
         current.reduce((n, r) => n + r.maxGuests, 0) < stay.guests
       )
@@ -295,34 +264,28 @@ export function BookingPage() {
         setDialog("price");
         return;
       }
-      // Revalidation is asynchronous. A replacement account must review its own
-      // attempt before any write is sent under that account's current token.
-      if (!ownsSession(auth.id)) return;
-      const input = newBookingInput({
+      const input = {
+        requestId: crypto.randomUUID(),
         hotelId: stay.branchId,
         checkIn: stay.checkIn,
         checkOut: stay.checkOut,
-        guests: stay.guests, adults: stay.adults ?? stay.guests, children: stay.children ?? 0,
+        guests: stay.guests,
         rooms: stay.roomIds.length,
         roomIds: [...stay.roomIds],
-        expectedTotal: Math.round(total * 100) / 100,
-      });
+      };
       currentAttempt = {
         userId: auth.id,
         input,
-        baseline: [],
         started: Date.now(),
       };
       saveAttempt(currentAttempt);
       mutationStarted = true;
-      const result = await api.create(input);
-      complete(currentAttempt, result);
+      finishBooking(await api.create(input));
     } catch (e) {
-      if (currentAttempt && !ownsSession(currentAttempt.userId)) return;
       setError(e);
       const uncertain =
         mutationStarted &&
-        (!(e instanceof ApiError) || e.status === 0 || e.status === 408 || e.status >= 500);
+        (!(e instanceof ApiError) || e.status === 0 || e.status >= 500);
       if (uncertain && currentAttempt) {
         await reconcile(currentAttempt);
       } else {
@@ -361,18 +324,12 @@ export function BookingPage() {
       <Steps step={stage === "review" ? 3 : 1} />
       <div className="container booking-container">
         <StaySearch
-          locked={busy || !!attempt}
-          onDraftChange={(pending) => {
-            setDraftPending(pending);
-            if (pending) setStage("choose");
-          }}
           showCategory
           onSearch={() => {
             setStage("choose");
             rooms.retry();
           }}
         />
-        {draftPending && <p role="status">Check availability to apply your search changes before reviewing.</p>}
         <ErrorBox
           error={catalogError || error || rooms.error}
           retry={catalogError ? reload : rooms.error ? rooms.retry : undefined}
@@ -394,8 +351,8 @@ export function BookingPage() {
                 {busy ? "Checking…" : "Recheck my reservations"}
               </button>
               {attempt.input.requestId && (
-                <button className="button outline" disabled={busy} onClick={retryAttempt}>
-                  Retry the same reservation
+                <button className="button outline" disabled={busy} onClick={() => reconcile(attempt, true)}>
+                  Retry same reservation
                 </button>
               )}
               <Link className="button outline" to="/my-bookings">
@@ -405,13 +362,13 @@ export function BookingPage() {
                 Contact management
               </Link>
             </div>
-            {reconciled && !attempt.input.requestId && (
+            {reconciled && (
               <p className="fine-print">
                 No automatic retry will be made. If management confirms no
                 reservation was created, you can clear this attempt.
               </p>
             )}
-            {reconciled && !attempt.input.requestId && (
+            {reconciled && (
               <button
                 className="text-button"
                 onClick={() => setDialog("submit")}
@@ -484,7 +441,6 @@ export function BookingPage() {
                   {stay.guests} guests · Select multiple rooms when needed. Room
                   capacities add together.
                 </p>
-                {(stay.children ?? 0) > 0 && <p role="status">Families can book Standard, Twin and VIP rooms. {selected.some(r => !eligible(r, stay.children)) && "Remove the restricted room from your selection to continue."}</p>}
                 {rooms.loading ? (
                   <Loading cards={2} />
                 ) : (
@@ -557,7 +513,7 @@ export function BookingPage() {
                                     ? ""
                                     : "outline")
                                 }
-                                disabled={!!attempt || busy || (!eligible(room, stay.children) && !stay.roomIds.includes(room.id))}
+                                disabled={!!attempt || busy}
                                 onClick={() => select(room)}
                               >
                                 {stay.roomIds.includes(room.id) ? (
@@ -612,8 +568,8 @@ export function BookingPage() {
               className="button gold w-full"
               disabled={
                 busy ||
-                draftPending || !!attempt ||
-                !selected.length || selected.length > stay.guests || selected.some(r => !eligible(r, stay.children)) ||
+                !!attempt ||
+                !selected.length ||
                 capacity < stay.guests ||
                 DEMO ||
                 rooms.loading
@@ -695,7 +651,7 @@ export function BookingPage() {
                 <br />
                 {dateLabel(stay.checkIn)} — {dateLabel(stay.checkOut)}
                 <br />
-                {stay.adults ?? stay.guests} adults and {stay.children ?? 0} children · Rooms{" "}
+                {stay.guests} guests · Rooms{" "}
                 {stay.roomIds
                   .map((id) => selected.find((r) => r.id === id)?.number)
                   .join(", ")}

@@ -49,7 +49,7 @@ export function useRooms(s: Stay, multiple = false, grid = false) {
     return (await api.rooms(s, multiple)).filter(
       (r) => r.category.toLowerCase() !== "platinum",
     );
-  }, [s.branchId, s.checkIn, s.checkOut, s.guests, s.adults, s.children, s.category, multiple, grid]);
+  }, [s.branchId, s.checkIn, s.checkOut, s.guests, s.category, multiple, grid]);
 }
 export function useImagery() {
   const [photos, setPhotos] = useState<Record<string, string>>({});

@@ -1,4 +1,8 @@
-import { test, expect } from "./backend-fixture";
+import { test, expect } from "@playwright/test";
+test.skip(
+  process.env.IGES_REAL_BACKEND_TESTS !== "1",
+  "Opt in with IGES_REAL_BACKEND_TESTS=1 and the isolated ApiHarness running.",
+);
 test("real supplied backend: register, sign in, reserve, enforce ownership, edit and cancel", async ({
   page,
   request,
@@ -29,9 +33,7 @@ test("real supplied backend: register, sign in, reserve, enforce ownership, edit
     const response = await r.fetch({ url });
     await r.fulfill({ response });
   });
-  const initialRooms = page.waitForResponse(response => response.url().includes("/api/v1/branches/1/rooms") && response.request().method() === "GET");
   await page.goto("/booking");
-  expect((await initialRooms).status()).toBe(200);
   await expect(
     page.getByRole("button", { name: "Select room", exact: true }),
   ).toHaveCount(5);

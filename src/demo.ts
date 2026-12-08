@@ -115,7 +115,6 @@ export const rooms: Room[] = [
 ].map((r) => ({
   ...r,
   hotelId: 1,
-  policy: { publicBooking: true, childrenAllowed: r.category !== "Vvip", accountRequired: r.category === "Vvip", payLaterAllowed: r.category === "Vvip" },
   floor: r.category === "Normal" ? 1 : r.category === "Vip" ? 2 : 3,
   description:
     "Illustrative room for design preview. Warm finishes, generous natural light and a private bathroom.",

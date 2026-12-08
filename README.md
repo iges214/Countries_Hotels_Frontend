@@ -80,16 +80,17 @@ npm run build
 npm run preview
 ```
 
-Browser checks use installed Microsoft Edge in headless mode. If Edge is unavailable, install a Playwright Chromium browser and adjust `channel` in `playwright.config.ts`. `tests/e2e/flows.spec.ts` uses explicit intercepted fixtures to exercise errors and conflicts. Real-backend journeys use the supplied controller/service code and a fresh isolated in-memory SQLite database for each test:
+Browser checks use installed Microsoft Edge in headless mode. If Edge is unavailable, install a Playwright Chromium browser and adjust `channel` in `playwright.config.ts`. `tests/e2e/flows.spec.ts` uses explicit intercepted fixtures to exercise errors and conflicts. The separately opt-in real-backend test uses the supplied controller/service code and an isolated in-memory SQLite database:
 
 ```powershell
-# Requires the sibling NoName_Hotel.sol checkout and its .NET SDK from global.json.
-npm run test:e2e
+# Terminal 1: requires the backend's .NET 10 SDK and restored packages
+dotnet run --project tests/ApiHarness/ApiHarness.csproj
+# Terminal 2: Vite running on 5173, then:
+$env:IGES_REAL_BACKEND_TESTS='1'
+npm run test:e2e -- tests/e2e/backend.spec.ts tests/e2e/admin-backend.spec.ts tests/e2e/recovery-backend.spec.ts
 ```
 
-Suite setup builds ApiHarness once. Each real-backend test starts and stops its own loopback bridge on port 5199, with fresh inventory, accounts, inbox and real API rate-limit state. Do not start a shared harness manually; an occupied port fails setup. The verification journey activates verification only in its own fixture. Google journeys use the existing fake credential validator. Missing prerequisites fail setup rather than silently skipping tests. Production rate limits and authentication rules are preserved.
-
-The harness never touches configured SQL Server or real hotel data. It captures mail in memory instead of sending email; its loopback-only `/harness/recovery-code` and `/harness/verification-link` endpoints are test fixtures. The harness is test-only and must not be deployed. `tests/visual.mjs` captures labelled preview pages at 1440×1000 and 390×844 into `verification/`.
+The harness never touches configured SQL Server or real hotel data. It captures reset messages in memory instead of sending email; its loopback-only `/harness/reset-link` endpoint is for browser verification. Stop it after verification. It is test-only and must not be deployed. `tests/visual.mjs` captures labelled preview pages at 1440×1000 and 390×844 into `verification/`.
 
 Deploy only `dist/`, with same-origin reverse proxy routes for `/api/` and `/uploads/`, and an SPA fallback for all frontend routes. An Nginx example is in `deployment/nginx.conf.example`; adapt its host/upstream/certificates to your deployment. Vite's development proxy is not part of a production build. Do not rewrite API errors to `index.html`. The backend currently has no CORS policy; direct cross-origin deployment requires an explicit backend configuration change. Sensitive page metadata uses `noindex,nofollow`; authenticated API responses should not be cached.
 
@@ -99,7 +100,7 @@ Supply the real branch inventory, prices, bedroom/bathroom photographs, menus an
 
 Password recovery uses `POST /api/v1/auth/forgot-password` and `POST /api/v1/auth/reset-password`. Configure `PasswordReset:FrontendUrl` and `HotelMail` on the backend for real delivery. Requests give the same public confirmation for existing and unknown accounts, and for unavailable delivery. A successful reset invalidates the account's previous access and refresh sessions. Expired, invalid and reused links can be replaced through the recovery form.
 
-Email verification reuses `/verify-email`, `/verification-expired`, and `/resend-verification`, with `/check-email` after registration when required. A fragment link displays an explicit confirmation form; only its POST confirms the account. Existing accounts are confirmed at the backend's one-time activation, and new accounts thereafter must verify before login. See [the complete backend setup and activation guide](../NoName_Hotel.sol/docs/EMAIL-VERIFICATION.md). No secret belongs in frontend settings. The real-controller verification browser test provisions and activates its own fake-mail fixture automatically through `npm run test:e2e`.
+Email verification reuses `/verify-email`, `/verification-expired`, and `/resend-verification`, with `/check-email` after registration when required. A fragment link displays an explicit confirmation form; only its POST confirms the account. Existing accounts are confirmed at the backend's one-time activation, and new accounts thereafter must verify before login. See [the complete backend setup and activation guide](../NoName_Hotel.sol/docs/EMAIL-VERIFICATION.md). No secret belongs in frontend settings. For the fake-mail real-controller browser test, start ApiHarness with `IGES_EMAIL_VERIFICATION_TESTS=1`, then run `tests/e2e/verification-backend.spec.ts` with that variable in the test terminal too.
 
 Admin prices and totals preserve fractional amounts. Admin drafts are guarded across internal links, branch changes, browser Back and reloads. Cancelling a discard confirmation retains the draft; a successful save clears the corresponding guard. Failed saves retain it.
 

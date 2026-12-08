@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Coffee, Clock, Leaf, Waves, Armchair } from "lucide-react";
-import { api, DEMO, mediaUrl } from "../api";
+import { api, DEMO, ApiError, mediaUrl } from "../api";
 import { useHotel } from "../context";
 import { useData, useImagery, useRooms } from "../hooks";
-import { categories, eligible, money, validateStay } from "../stay";
+import { categories, money, validateStay } from "../stay";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -23,6 +23,7 @@ import {
   UtensilsCrossed,
   useGo,
 } from "../components";
+import type { Room } from "../types";
 import { ContactMessage } from "./ContactMessage";
 export function Home() {
   const { stay, setStay, catalogError, reload, branch, website } = useHotel();
@@ -310,8 +311,32 @@ function CategoryContent({
   const s = { ...stay, category: category.key };
   const rooms = useRooms(s);
   const [selected, setSelected] = useState<number>();
+  const [inspectError, setInspectError] = useState<unknown>();
+  const [inspecting, setInspecting] = useState(false);
+  const [detail, setDetail] = useState<Room>();
   const go = useGo();
-  const current = rooms.data?.find((r) => r.id === selected) ?? rooms.data?.[0];
+  useEffect(() => {
+    setSelected(undefined);
+    setDetail(undefined);
+    setInspectError(undefined);
+  }, [category.key, stay.branchId, stay.checkIn, stay.checkOut, stay.guests]);
+  const current =
+    detail || rooms.data?.find((r) => r.id === selected) || rooms.data?.[0];
+  async function inspect(id: number) {
+    setInspecting(true);
+    setInspectError(undefined);
+    try {
+      const actual = await api.room(s, id);
+      setSelected(id);
+      setDetail(actual);
+    } catch (e) {
+      setInspectError(e);
+      setDetail(undefined);
+      rooms.retry();
+    } finally {
+      setInspecting(false);
+    }
+  }
   return (
     <>
       <div className="container breadcrumbs">
@@ -335,7 +360,7 @@ function CategoryContent({
           onSearch={(v) => setStay({ ...v, category: category.key })}
         />
         <ErrorBox
-          error={catalogError || rooms.error}
+          error={catalogError || rooms.error || inspectError}
           retry={catalogError ? reload : rooms.retry}
         />
         {rooms.loading ? (
@@ -346,8 +371,9 @@ function CategoryContent({
               <label>
                 Inspect a physical room
                 <select
+                  disabled={inspecting}
                   value={current.id}
-                  onChange={(e) => setSelected(Number(e.target.value))}
+                  onChange={(e) => inspect(Number(e.target.value))}
                 >
                   {rooms.data?.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -414,14 +440,14 @@ function CategoryContent({
                   {stay.guests} guests
                 </p>
                 <button
-                  disabled={!eligible(current, s.children)}
+                  disabled={inspecting}
                   className="button gold w-full"
                   onClick={() => {
                     setStay({ ...s, roomIds: [current.id] });
                     go("/booking");
                   }}
                 >
-                  {eligible(current, s.children) ? "Select this room" : "Unavailable for this party"} <ArrowRight size={16} />
+                  Select this room <ArrowRight size={16} />
                 </button>
                 <p className="fine-print">
                   Availability is checked again before reservation. Selecting a

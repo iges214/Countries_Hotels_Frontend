@@ -1,4 +1,6 @@
-import { test, expect } from "./backend-fixture";
+import { test, expect } from "@playwright/test";
+
+test.skip(process.env.IGES_EMAIL_VERIFICATION_TESTS !== "1", "Requires the isolated ApiHarness in verification mode.");
 
 test("real backend registration, inbox, scanner-safe confirmation and verified login work together", async ({ page, request }) => {
   test.setTimeout(90000);

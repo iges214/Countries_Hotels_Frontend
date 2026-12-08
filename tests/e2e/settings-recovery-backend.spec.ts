@@ -1,4 +1,6 @@
-import { test, expect } from "./backend-fixture";
+import { test, expect } from "@playwright/test";
+
+test.skip(process.env.IGES_REAL_BACKEND_TESTS !== "1", "Requires the isolated ApiHarness on port 5199.");
 
 test("account settings uses the backend owner email and a session-bound OTP reset", async ({ page, request }) => {
   test.setTimeout(90000); const origin = "http://127.0.0.1:5199";

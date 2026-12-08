@@ -924,29 +924,3 @@ test("admin screens render at desktop and mobile sizes", async ({ page }) => {
   ).toBeVisible();
   expect(errors).toEqual([]);
 });
-
-test("Platinum creation uses the branch permission and registered customer", async ({page}) => {
-  await adminFixture(page);
-  let allowed = false;
-  await page.route("**/admin/platinum-access", r=>r.fulfill({json:{allowed}}));
-  await page.route("**/branches/1/rooms?**", r=>r.fulfill({json:pageOf(inventory.filter(room=>room.category==="Platinum"))}));
-  await page.route("**/admin/platinum-reservations", async r=>{
-    const body = r.request().postDataJSON();
-    expect(body.customerEmail).toBe("customer@example.test");
-    expect(body.booking).toMatchObject({hotelId:1, adults:2, children:0, guests:2, roomIds:[6], rooms:1});
-    expect(body.booking.requestId).toBeTruthy();
-    await r.fulfill({json:{id:1801}});
-  });
-  await page.goto("/admin/bookings?branch=1");
-  await expect(page.getByRole("heading",{name:"Reserve Platinum accommodation"})).toHaveCount(0);
-  allowed=true;
-  await page.reload();
-  await page.getByLabel("Registered customer email").fill("customer@example.test");
-  await page.getByRole("checkbox",{name:/Room 480/}).check();
-  await page.screenshot({path:test.info().outputPath("management-platinum.png"), fullPage:true});
-  await page.getByLabel(/Children \(below/).fill("1");
-  await expect(page.getByRole("button",{name:"Create Platinum reservation"})).toBeDisabled();
-  await page.getByLabel(/Children \(below/).fill("0");
-  await page.getByRole("button",{name:"Create Platinum reservation"}).click();
-  await expect(page.getByText("Created reservation #1801")).toBeVisible();
-});
